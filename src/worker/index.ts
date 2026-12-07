@@ -17,6 +17,7 @@ import {
   actionSchema,
   authSchema,
   connectorSchema,
+  adapterSchema,
   currentRun,
   MAX_MESSAGES,
   name,
@@ -73,7 +74,7 @@ export default {
           .object({
             repository: name,
             roomId: z.string().uuid().optional(),
-            adapter: z.enum(["demo", "codex", "claude"]),
+            adapter: adapterSchema,
           })
           .parse(await boundedJson(request));
         const deviceSecret = token(),

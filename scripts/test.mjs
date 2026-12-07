@@ -44,6 +44,7 @@ try {
       "tsx",
       "--test",
       "tests/adapter.test.ts",
+      "tests/acp.test.ts",
       "tests/connections.test.ts",
       "tests/email-invites.test.ts",
       "tests/invitation.test.ts",

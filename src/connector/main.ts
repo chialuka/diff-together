@@ -12,6 +12,7 @@ import {
   validateServer,
   pairConnector,
 } from "./pairing";
+import { AcpAgent } from "./acp";
 import { ClaudeAgent } from "./claude";
 import { accessSync, constants } from "node:fs";
 import { delimiter } from "node:path";
@@ -20,8 +21,14 @@ import { pickSession } from "./session-picker";
 import { parseArgs } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import WebSocket from "ws";
-import { CodexAgent, DemoAgent, type Agent } from "./agent";
-import { commandSchema, type AgentEvent } from "../shared/protocol";
+import { CodexAgent, DemoAgent, type Agent, type Emit } from "./agent";
+import {
+  agentProviders,
+  agentLabel,
+  sessionIdSchema,
+  commandSchema,
+  type AgentEvent,
+} from "../shared/protocol";
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -36,6 +43,8 @@ const { values, positionals } = parseArgs({
     codex: { type: "string" },
     agent: { type: "string", default: "codex" },
     claude: { type: "string" },
+    opencode: { type: "string" },
+    cursor: { type: "string" },
     session: { type: "string" },
     "new-session": { type: "boolean", default: false },
     "list-sessions": { type: "boolean", default: false },
@@ -47,22 +56,29 @@ if (
     (positionals[0] !== "connect" || positionals.length > 1))
 ) {
   console.log(
-    "Usage: diff-together-connector [connect] [--repo /path/repo] [--server URL] [--room ROOM_UUID] [--agent codex|claude] [--session UUID | --new-session] [--list-sessions] [--demo] [--pair] [--codex /path/to/codex] [--config /path/connection.json]",
+    "Usage: diff-together-connector [connect] [--repo /path/repo] [--server URL] [--room ROOM_UUID] [--agent codex|claude|opencode|cursor] [--session ID | --new-session] [--list-sessions] [--demo] [--pair] [--codex PATH | --claude PATH | --opencode PATH | --cursor PATH] [--config /path/connection.json]",
   );
   process.exit(values.help ? 0 : 1);
 }
-if (!["codex", "claude"].includes(values.agent!))
-  throw new Error("--agent must be codex or claude");
+const provider = agentProviders.find((candidate) => candidate === values.agent);
+if (!provider)
+  throw new Error(`--agent must be one of: ${agentProviders.join(", ")}`);
 if (values.session && values["new-session"])
   throw new Error("Choose --session or --new-session");
 if (
   values.session &&
-  !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(values.session)
+  !(
+    provider === "opencode" || provider === "cursor"
+      ? sessionIdSchema
+      : z.string().regex(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i)
+  ).safeParse(values.session).success
 )
-  throw new Error("--session must be a session UUID");
+  throw new Error(
+    "--session must be a valid session ID for the selected agent",
+  );
 if (values.room && !z.string().uuid().safeParse(values.room).success)
   throw new Error("--room must be a room UUID");
-const adapter = values.demo ? "demo" : (values.agent as "codex" | "claude");
+const adapter = values.demo ? "demo" : provider;
 const promptForSession =
   adapter !== "demo" &&
   Boolean(values.room) &&
@@ -72,50 +88,63 @@ const promptForSession =
   !values["new-session"];
 if (promptForSession && !(process.stdin.isTTY && process.stdout.isTTY)) {
   console.error(
-    "Use --new-session or --session UUID when running without an interactive terminal.",
+    "Use --new-session or --session ID when running without an interactive terminal.",
   );
   process.exit(1);
 }
-let codexExecutable: string | undefined;
-let claudeExecutable: string | undefined;
+let executable: string | undefined;
 try {
-  if (adapter === "codex")
-    codexExecutable = resolveCodexExecutable(values.codex);
-  if (adapter === "claude") {
-    const candidates = values.claude
-      ? [resolve(values.claude)]
-      : [
-          ...(process.env.PATH ?? "")
-            .split(delimiter)
-            .map((p) => join(p, "claude")),
-          join(homedir(), ".local/bin/claude"),
-        ];
-    claudeExecutable = candidates.find((p) => {
+  if (adapter === "codex") executable = resolveCodexExecutable(values.codex);
+  else if (adapter !== "demo") {
+    const names = adapter === "cursor" ? ["cursor-agent", "agent"] : [adapter];
+    const override = values[adapter];
+    const directories = [
+      ...(process.env.PATH ?? "").split(delimiter).filter(Boolean),
+      join(homedir(), ".local", "bin"),
+      join(homedir(), ".opencode", "bin"),
+    ];
+    const candidates = override
+      ? [resolve(override)]
+      : directories.flatMap((directory) =>
+          names.map((name) => resolve(directory, name)),
+        );
+    executable = candidates.find((candidate) => {
       try {
-        accessSync(p, constants.X_OK);
+        accessSync(candidate, constants.X_OK);
         return true;
       } catch {
         return false;
       }
     });
-    if (!claudeExecutable)
+    if (!executable)
       throw new Error(
-        "Claude Code not found. Install and sign in to Claude Code, or pass --claude /path/to/claude.",
+        `${agentLabel(adapter)} CLI not found. Install it or use --${adapter} PATH.`,
       );
   }
 } catch (error) {
   console.error(
-    error instanceof Error ? error.message : "Codex executable not found.",
+    error instanceof Error ? error.message : "Agent executable not found.",
   );
   process.exit(1);
 }
 const repo = realpathSync(values.repo ?? process.cwd());
+function createAgent(emit: Emit) {
+  switch (adapter) {
+    case "demo":
+      return new DemoAgent(emit);
+    case "codex":
+      return new CodexAgent(repo, emit, executable);
+    case "claude":
+      return new ClaudeAgent(repo, emit, executable!);
+    default:
+      return new AcpAgent(repo, emit, adapter, executable!);
+  }
+}
 async function listSessions() {
-  const listing =
-    adapter === "claude"
-      ? new ClaudeAgent(repo, () => {}, claudeExecutable!)
-      : new CodexAgent(repo, () => {}, codexExecutable);
+  const listing = createAgent(() => {});
   try {
+    if (listing instanceof DemoAgent)
+      throw new Error("Demo has no saved sessions");
     return await listing.listSessions();
   } finally {
     listing.close();
@@ -236,11 +265,7 @@ const emit = (runId: string, event: AgentEvent) => {
   }
   send(value);
 };
-const agent = values.demo
-  ? new DemoAgent(emit)
-  : adapter === "claude"
-    ? new ClaudeAgent(repo, emit, claudeExecutable!)
-    : new CodexAgent(repo, emit, codexExecutable);
+const agent = createAgent(emit);
 let resumeId: string | undefined;
 if (!(agent instanceof DemoAgent)) {
   resumeId =

@@ -142,7 +142,7 @@ export function ConnectionsPage() {
             <p>
               {mode === "join"
                 ? "Paste the private invitation link your host shared with you."
-                : "Start a shared workspace. You’ll connect Codex or Claude Code and invite your team inside the room."}
+                : "Start a shared workspace. Connect your agent and invite your team inside the room."}
             </p>
             <form
               onSubmit={(e) => {

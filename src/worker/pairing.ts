@@ -1,3 +1,4 @@
+import type { Adapter } from "../shared/protocol";
 import { DurableObject } from "cloudflare:workers";
 export const PAIRING_TTL = 10 * 60 * 1000;
 interface PairingState {
@@ -6,7 +7,7 @@ interface PairingState {
   status: "pending" | "approved" | "consumed";
   repository: string;
   roomId?: string;
-  adapter: "demo" | "codex" | "claude";
+  adapter: Adapter;
   connection?: { roomId: string; connectorToken: string };
 }
 export class Pairing extends DurableObject<Env> {
@@ -31,7 +32,7 @@ export class Pairing extends DurableObject<Env> {
   async create(
     secretHash: string,
     repository: string,
-    adapter: "demo" | "codex" | "claude",
+    adapter: Adapter,
     roomId?: string,
   ) {
     if (this.load()) return false;

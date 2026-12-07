@@ -73,7 +73,7 @@ async function packConnector(destination: string, defaultOrigin: string) {
           homepage: CONNECTOR_NPM_SERVER,
           version: CONNECTOR_VERSION,
           description:
-            "Local Codex and Claude Code connector for Diff-Together",
+            "Diff-Together connector for Codex, Claude Code, OpenCode, and Cursor Agent",
           type: "module",
           bin: { [CONNECTOR_PACKAGE]: "connector.mjs" },
           engines: { node: ">=22.23" },

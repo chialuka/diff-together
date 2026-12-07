@@ -1,3 +1,4 @@
+import type { Adapter } from "../shared/protocol";
 import { z } from "zod";
 import { setTimeout as delay } from "node:timers/promises";
 import {
@@ -72,7 +73,7 @@ export function saveConnection(
 export async function pairConnector(options: {
   server: string;
   repository: string;
-  adapter: "demo" | "codex" | "claude";
+  adapter: Adapter;
   signal: AbortSignal;
   roomId?: string;
   onCode: (code: string, expiresIn: number) => void;

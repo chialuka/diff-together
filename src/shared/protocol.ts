@@ -1,22 +1,37 @@
 import { z } from "zod";
-export const adapterSchema = z.enum(["demo", "codex", "claude"]);
+export const agentProviders = [
+  "codex",
+  "claude",
+  "opencode",
+  "cursor",
+] as const;
+export type AgentProvider = (typeof agentProviders)[number];
+export const adapterSchema = z.enum(["demo", ...agentProviders]);
 export type Adapter = z.infer<typeof adapterSchema>;
-export function agentLabel(adapter?: Adapter) {
-  return adapter === "codex"
-    ? "Codex"
-    : adapter === "claude"
-      ? "Claude Code"
-      : "Demo agent";
+const agentLabels: Record<Adapter, string> = {
+  demo: "Demo agent",
+  codex: "Codex",
+  claude: "Claude Code",
+  opencode: "OpenCode",
+  cursor: "Cursor Agent",
+};
+export function agentLabel(adapter: Adapter = "demo") {
+  return agentLabels[adapter];
 }
+export const sessionIdSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[A-Za-z0-9_-]+$/);
 export const sessionInfoSchema = z.object({
-  id: z.string().uuid(),
+  id: sessionIdSchema,
   title: z.string().max(200),
   updatedAt: z.number().nonnegative(),
   busy: z.boolean().optional(),
 });
 export type SessionInfo = z.infer<typeof sessionInfoSchema>;
 export const selectedSessionSchema = z.object({
-  id: z.string().uuid(),
+  id: sessionIdSchema,
   mode: z.enum(["new", "resume"]),
 });
 export const MAX_MESSAGES = 200;

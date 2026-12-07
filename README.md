@@ -18,9 +18,11 @@ The [Diff-Together connector is available on npm](https://www.npmjs.com/package/
 
 The npm package defaults to the hosted Diff-Together service. For another server, pass `--server https://YOUR-SERVER`. The connector connects over an outbound WebSocket, so you can run it without cloning this repository or exposing a local port. See the [connector README](src/connector/README.md) for more CLI options.
 
+OpenCode and Cursor Agent are available in this checkout. The hosted service and published npm connector still require an update before they can use either provider.
+
 ## Run locally
 
-Requires Node **22.23+** (or a supported newer release), npm, and optionally a signed-in Codex CLI. The project pins the current Cloudflare CLI/Vite release candidates; their configuration format is still evolving.
+Requires Node **22.23+** (or a supported newer release), and npm. Connect a configured agent CLI to work on your project, or use demo mode to try the room. The project pins the current Cloudflare CLI/Vite release candidates; their configuration format is still evolving.
 
 ```sh
 npm ci
@@ -45,6 +47,21 @@ Create an invitation for a named teammate under **Members**. Guests can open tha
 
 This first slice binds to loopback. Links using `127.0.0.1` do **not** connect a second computer. With your existing tunnel, invited guests can join from another device using its public address. The tunnel origin is explicitly allowed for room creation, pairing, guest joins and WebSocket connections. Public HTTPS deployments also accept anonymous creation and pairing on their own origin. No sign-in is required; room capabilities still distinguish hosts, guests, and connectors. Requests from unrelated browser origins remain rejected. Nothing in the scripts deploys the project.
 
+### OpenCode and Cursor Agent
+
+These integrations use the Agent Client Protocol (ACP). Install and configure [OpenCode](https://opencode.ai/docs/cli/acp) or an ACP-capable [Cursor Agent CLI](https://github.com/agentclientprotocol/registry/tree/main/cursor). For Cursor, sign in with `cursor-agent login` (or `agent login` if that is the name of your CLI).
+
+With the local Diff-Together server running, open **Connect agent**, select your agent, and copy the generated command into a terminal in the project you want the agent to work on. To run the connector from the Diff-Together checkout instead, pass the target project with `--repo`:
+
+```sh
+npm run connect -- --server http://127.0.0.1:5173 --room ROOM_ID --agent opencode --repo /path/to/project
+npm run connect -- --server http://127.0.0.1:5173 --room ROOM_ID --agent cursor --repo /path/to/project
+```
+
+Use `--opencode PATH` or `--cursor PATH` to override CLI discovery. `--list-sessions` lists sessions for the selected agent and project folder. Use `--session ID` to resume one directly, or `--new-session` to start fresh. The host can respond to approval requests sent by the local agent. Each CLI's own permission settings still apply to actions it runs automatically.
+
+Both providers support starting or resuming a session, streaming replies and tool activity, routing approval requests to the host, and interrupting active runs. Use a room server and connector built from the same updated checkout.
+
 ## Checks
 
 ```sh
@@ -56,14 +73,14 @@ npm run build
 
 With `npm run dev` running, `node scripts/browser-check.mjs` also checks the real host/guest browser flow using an installed Chrome and the demo connector, and saves local screenshots under `.community/`.
 
-`npm test` starts an isolated local Workers development server on port 5199 and tests shared queue behavior, attributed requests, host-only approvals, single-use invitations, revoked access, duplicate delivery, reconnect snapshots, and uncertain execution. It also tests the Codex adapter against a deterministic protocol fixture. Tests do not call a model or incur inference costs.
+`npm test` starts an isolated local Workers development server on port 5199 and tests shared queue behavior, attributed requests, host-only approvals, single-use invitations, revoked access, duplicate delivery, reconnect snapshots, and uncertain execution. The OpenCode and Cursor Agent tests use a simulated ACP process to verify session handling, response streaming, approval routing, and cancellation. Live CLI sign-in and model responses still need an end-to-end check. The automated suite uses no model calls.
 
 ## Structure
 
 - `src/web`: React shared-room UI.
 - `src/worker`: Worker routing and one SQLite-backed Durable Object per room.
 - `src/shared`: validated wire protocol and shared types.
-- `src/connector`: local WebSocket bridge, durable output journal, demo and Codex adapters.
+- `src/connector`: local WebSocket bridge, durable output journal, adapters for demo mode, Codex, Claude Code, OpenCode, and Cursor Agent.
 - `tests`: room integration tests in the local Workers runtime and agent adapter tests.
 
 The browser and connector initiate outbound WebSockets to the room. Credentials authenticate in the first socket message, never in URL query strings. Server-derived participant identity supplies authorship and permissions. Connector credentials are distinct from the host's interactive credentials. Room authentication stores credential hashes. Pairing temporarily holds a handoff credential until the device confirms local persistence or the code expires; polling requires a separate private device secret.
@@ -105,13 +122,13 @@ Clicking **Send invitation** in live mode sends a real email through `https://ap
 
 `DIFF_TOGETHER_EMAIL_FROM` overrides the sender (default `invites@rudala.com`). `DIFF_TOGETHER_PUBLIC_ORIGIN` configures the public invitation origin (default the current development tunnel). Email links must match that configured public HTTPS origin. Mode and sender settings are read by `cloudflare.config.ts` at startup, so restart the dev server after changing them. The preview shown in Members is plain text; live messages contain both HTML and plain text. No deployment or DNS changes are performed by this setup.
 
-### Codex and Claude Code sessions
+## Agent sessions
 
-In **Connect agent**, choose the provider and run the generated command from your project folder on the computer with the signed-in CLI. The terminal asks whether to create a session or connect a saved one. To resume, run the connector from the folder where you started the session and choose it from the numbered list. If the terminal prints a pairing code, enter it in the room.
+In **Connect agent**, choose the provider and run the generated command from your project folder on the computer with the signed-in CLI. The terminal asks whether to create a session or connect a saved one. To resume, run the connector from the folder where you started the session and choose it from the numbered list. Session IDs come from the selected provider’s `--list-sessions` output. If the terminal prints a pairing code, enter it in the room.
 
 ```sh
 npm run connect -- --agent claude --list-sessions
-npm run connect -- --agent claude --session SESSION_UUID
+npm run connect -- --agent claude --session SESSION_ID
 npm run connect -- --new-session
 ```
 

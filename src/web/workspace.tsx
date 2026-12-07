@@ -10,6 +10,8 @@ import { z } from "zod";
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   agentLabel,
+  agentProviders,
+  type AgentProvider,
   type TypingParticipant,
   pairingCodeSchema,
   type Action,
@@ -85,7 +87,7 @@ export function Workspace({ credentials }: { credentials: Credentials }) {
     [emailPreview, setEmailPreview] = useState<string | null>(null),
     [invite, setInvite] = useState(""),
     [notice, setNotice] = useState(""),
-    [provider, setProvider] = useState<"codex" | "claude">("codex"),
+    [provider, setProvider] = useState<AgentProvider>("codex"),
     [pairingCode, setPairingCode] = useState(""),
     [pairingBusy, setPairingBusy] = useState(false),
     [panel, setPanel] = useState<"members" | "agent" | null>(null);
@@ -258,7 +260,7 @@ export function Workspace({ credentials }: { credentials: Credentials }) {
     setNotice("Connection file downloaded. Keep it private.");
   }
   const fromNpm = process.env.DIFF_TOGETHER_CONNECTOR_FROM_NPM === "1";
-  const command = `${connectorCommand(location.origin, fromNpm)}${provider === "claude" ? " --agent claude" : ""}`;
+  const command = `${connectorCommand(location.origin, fromNpm)}${provider === "codex" ? "" : ` --agent ${provider}`}`;
   const connectCommand = `${command}${connectorServerFlag(location.origin, fromNpm)} --room ${credentials.roomId}`;
   const active = view?.runs.find(
       (r) => r.status === "running" || r.status === "unknown",
@@ -420,7 +422,7 @@ export function Workspace({ credentials }: { credentials: Credentials }) {
                 <h2>Connect an agent</h2>
                 <p>
                   {isHost
-                    ? "Connect Codex or Claude Code from your computer. Everyone can submit requests and follow the work; you handle permission prompts."
+                    ? "Connect an agent from your computer. Everyone can submit requests and follow the work. You handle permission prompts."
                     : "Waiting for the host to connect an agent."}
                 </p>
                 {isHost && (
@@ -582,11 +584,14 @@ export function Workspace({ credentials }: { credentials: Credentials }) {
                     <select
                       value={provider}
                       onChange={(e) =>
-                        setProvider(e.target.value as "codex" | "claude")
+                        setProvider(e.target.value as AgentProvider)
                       }
                     >
-                      <option value="codex">Codex</option>
-                      <option value="claude">Claude Code</option>
+                      {agentProviders.map((agent) => (
+                        <option key={agent} value={agent}>
+                          {agentLabel(agent)}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 </div>
@@ -594,8 +599,8 @@ export function Workspace({ credentials }: { credentials: Credentials }) {
                 <p className="muted">
                   Open a terminal in your project folder and run this command.
                   Choose whether to start or resume a session in the terminal.
-                  You’ll need Node.js 22.23 or newer and a signed-in{" "}
-                  {provider === "claude" ? "Claude Code" : "Codex"} CLI.
+                  You’ll need Node.js 22.23 or newer and a configured{" "}
+                  {agentLabel(provider)} CLI.
                 </p>
                 <pre className="setup-command">{connectCommand}</pre>
                 <button
