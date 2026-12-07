@@ -37,6 +37,9 @@ export function LandingPage() {
         <nav aria-label="Main navigation">
           <a href="/connections">Your connections</a>
           <a href="/connections?mode=join">Have an invitation?</a>
+          <a href="https://github.com/chialuka/diff-together">
+            Star on GitHub
+          </a>
         </nav>
       </header>
       <main className="poster-main">
@@ -53,8 +56,9 @@ export function LandingPage() {
           <span>Agent</span>
         </div>
         <p>
-          Bring Codex or Claude Code into a room where teammates can send
-          requests and follow the work. The agent runs on the host’s computer.
+          Bring Codex, Claude Code, OpenCode, or Cursor Agent into a shared room.
+          Teammates can send requests and follow the work while the agent runs
+          on the host’s computer.
         </p>
         <a className="nav-link poster-start" href="/connections?mode=create">
           Start a room →
